@@ -19,7 +19,7 @@ Defines the three graph types that present data sets rather than geometry: line 
 - **DGP-REQ-001** *(must · change: graph-library)*: The system should accept, for line graphs, bar graphs and pictographs, an ordered list of categories, each with a plain-text name
 - **DGP-REQ-002** *(must · change: graph-library)*: The system should accept a category-axis label and a value-axis label on line graphs and bar graphs, and a value-unit label (for example, "students") on pictographs
 - **DGP-REQ-003** *(must · change: graph-library)*: The system should draw categories in the order they are given in the description
-- **DGP-REQ-004** *(must · change: graph-library)*: The system should produce a plain-text alternative for every line graph, bar graph and pictograph that states the graph type, title, axis or unit labels, and every category with its value
+- **DGP-REQ-004** *(must · change: graph-library)*: The system should produce a plain-text alternative for every line graph, bar graph and pictograph that states the graph type, title, axis or unit labels, and every category with its value. A pictograph's alternative names the image as a picture ("each star picture stands for 2 stars") and states, for every category, the pictures drawn and the value they stand for ("3 star pictures, standing for 6 stars"), with a half, third or quarter of a picture said in words and any other part as "part of another", so a count of pictures cannot be heard as the value (issue #15) *(amended 2026-12-02 by pictograph-description-pictures)*
 
 ### Value Scale
 

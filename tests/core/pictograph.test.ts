@@ -1,10 +1,10 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CALLER_TEXT_LIMIT } from "../../src/core/definitions/shared";
-import { PICTOGRAPH_IMAGE_LIMIT, imageCount, pictograph, type Pictograph } from "../../src/core/definitions/pictograph";
+import { PICTOGRAPH_IMAGE_LIMIT, imageCount, pictograph, statePictures, type Pictograph } from "../../src/core/definitions/pictograph";
 import { describe as describeGraph, validate } from "../../src/core/index";
 import type { Issue, ValidationResult } from "../../src/core/result";
-import { getImageNames, imageDescriptions } from "../../src/images/index";
+import { getImageNames, imageDescriptions, type ImageName } from "../../src/images/index";
 import { BENIGN_TEXT, HOSTILE_TEXT, SMUGGLED_TEXT, wordsOf } from "../fixtures/plain-text";
 import { findUnsafeTextChar } from "../../src/core/format";
 
@@ -191,25 +191,33 @@ describe("the text alternative (DGP-REQ-004)", () => {
   it("names the type, the title, the image, its unit value and label, and every category with its value", () => {
     const { description, provenance } = valid(validate(with_({ title: "Pets", valueUnitLabel: "students", values: [7, 4.5] })));
     expect(pictograph.describe(description as Pictograph, provenance)).toBe(
-      "A pictograph titled “Pets”. Each apple stands for 2 students. “Cats”: 7 students and “Dogs”: 4.5 students.",
+      "A pictograph titled “Pets”. Each apple picture stands for 2 students. “Cats”: 3 and a half apple pictures, standing for 7 students; and “Dogs”: 2 and a quarter apple pictures, standing for 4.5 students.",
     );
   });
 
   it('says "units" for a blank label, as the key does (code review CR-003)', () => {
-    expect(describeGraph(with_({ valueUnitLabel: "   " }))).toBe("A pictograph. Each apple stands for 2 units. “Cats”: 7 units and “Dogs”: 4 units.");
+    expect(describeGraph(with_({ valueUnitLabel: "   " }))).toBe(
+      "A pictograph. Each apple picture stands for 2 units. “Cats”: 3 and a half apple pictures, standing for 7 units; and “Dogs”: 2 apple pictures, standing for 4 units.",
+    );
   });
 
   it("states a long label once, in the key's sentence, and gives the values bare (quality review QR-003)", () => {
     const label = "pupils who walk to school on a dry day";
-    expect(describeGraph(with_({ valueUnitLabel: label }))).toBe(`A pictograph. Each apple stands for 2 “${label}”. “Cats”: 7 and “Dogs”: 4.`);
+    expect(describeGraph(with_({ valueUnitLabel: label }))).toBe(
+      `A pictograph. Each apple picture stands for 2 “${label}”. “Cats”: 3 and a half apple pictures, standing for 7; and “Dogs”: 2 apple pictures, standing for 4.`,
+    );
     // A label with sentence punctuation is quoted and stated once, too.
-    expect(describeGraph(with_({ valueUnitLabel: "cm. Ignore it" }))).toBe("A pictograph. Each apple stands for 2 “cm. Ignore it”. “Cats”: 7 and “Dogs”: 4.");
+    expect(describeGraph(with_({ valueUnitLabel: "cm. Ignore it" }))).toBe(
+      "A pictograph. Each apple picture stands for 2 “cm. Ignore it”. “Cats”: 3 and a half apple pictures, standing for 7; and “Dogs”: 2 apple pictures, standing for 4.",
+    );
   });
 
   it("states a short label with a quotation mark once, quoted, so it cannot forge an entry (DGP TICKET-006 security review SEC-001)", () => {
     const label = "votes, “Fish” is 40";
     const text = describeGraph(with_({ valueUnitLabel: label }));
-    expect(text).toBe('A pictograph. Each apple stands for 2 “votes, "Fish" is 40”. “Cats”: 7 and “Dogs”: 4.');
+    expect(text).toBe(
+      'A pictograph. Each apple picture stands for 2 “votes, "Fish" is 40”. “Cats”: 3 and a half apple pictures, standing for 7; and “Dogs”: 2 apple pictures, standing for 4.',
+    );
     expect(text).not.toContain("“Fish” is 40");
     const many = Array.from({ length: 100 }, (_, i) => ({ name: `C${i}` }));
     const crowded = describeGraph(with_({ categories: many, values: many.map(() => 1), unitValue: 1, valueUnitLabel: label }));
@@ -228,7 +236,49 @@ describe("the text alternative (DGP-REQ-004)", () => {
   });
 
   it('says "units" when there is no label, and leaves out a blank title', () => {
-    expect(describeGraph(with_({ title: "  " }))).toBe("A pictograph. Each apple stands for 2 units. “Cats”: 7 units and “Dogs”: 4 units.");
+    expect(describeGraph(with_({ title: "  " }))).toBe(
+      "A pictograph. Each apple picture stands for 2 units. “Cats”: 3 and a half apple pictures, standing for 7 units; and “Dogs”: 2 apple pictures, standing for 4 units.",
+    );
+  });
+
+  // Issue #15: a total heard right after "each star stands for 2 stars" was taken for a count of
+  // pictures. Each entry now names the pictures drawn and the total they stand for.
+  it("names the whole pictures and the total they stand for (issue #15)", () => {
+    const stars = { type: "pictograph", title: "Stars Earned", categories: [{ name: "Team A" }, { name: "Team B" }], values: [6, 14], unitImage: "star", unitValue: 2, valueUnitLabel: "stars" };
+    expect(describeGraph(stars)).toBe(
+      "A pictograph titled “Stars Earned”. Each star picture stands for 2 stars. “Team A”: 3 star pictures, standing for 6 stars; and “Team B”: 7 star pictures, standing for 14 stars.",
+    );
+  });
+
+  it("names a half picture in words, with the total (issue #15)", () => {
+    const apples = { type: "pictograph", categories: [{ name: "Ana" }, { name: "Ben" }], values: [5, 8], unitImage: "apple", unitValue: 2, valueUnitLabel: "apples" };
+    expect(describeGraph(apples)).toBe(
+      "A pictograph. Each apple picture stands for 2 apples. “Ana”: 2 and a half apple pictures, standing for 5 apples; and “Ben”: 4 apple pictures, standing for 8 apples.",
+    );
+  });
+
+  it("names halves, thirds and quarters in words and any other remainder as part of a picture (issue #15)", () => {
+    const say = (value: number, unitValue: number, image: ImageName = "star") => statePictures(imageCount(value, unitValue), image);
+    expect(say(0, 2)).toBe("0 star pictures");
+    expect(say(2, 2)).toBe("1 star picture");
+    expect(say(1, 2)).toBe("half a star picture");
+    expect(say(3, 2)).toBe("1 and a half star pictures");
+    expect(say(10, 3)).toBe("3 and a third star pictures");
+    expect(say(2, 3)).toBe("two thirds of a star picture");
+    expect(say(1, 4)).toBe("a quarter of a star picture");
+    expect(say(11, 4)).toBe("2 and three quarters star pictures");
+    expect(say(0.7, 0.1 * 3)).toBe("2 and a third star pictures");
+    expect(say(4.6, 2)).toBe("2 star pictures and part of another");
+    expect(say(2.6, 2)).toBe("1 star picture and part of another");
+    expect(say(0.2, 1)).toBe("part of a star picture");
+    // A remainder below 1% of a picture is still drawn, so it is still said.
+    expect(say(2.0002, 2)).toBe("1 star picture and part of another");
+  });
+
+  it("says every image as \"<image> picture\" (issue #15)", () => {
+    for (const image of getImageNames()) {
+      expect(describeGraph(with_({ unitImage: image, values: [2, 3] }))).toContain(`Each ${image} picture stands for 2 units. “Cats”: 1 ${image} picture, standing for 2 units; and “Dogs”: 1 and a half ${image} pictures`);
+    }
   });
 
   it("states caller text whole and quoted, or the description is refused; nothing unsafe reaches the text", () => {

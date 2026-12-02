@@ -390,7 +390,7 @@ describe("the whole pictograph through createGraph", () => {
     if (!result.ok) return;
     expect(checkScene(result.scene)).toEqual([]);
     expect(result.scene.textAlternative).toBe(
-      "A pictograph titled “Favourite fruit in our class”. Each apple stands for 2 students. “Apples”: 8 students, “Bananas”: 5 students, “Cherries”: 0 students and “Grapes”: 3 students.",
+      "A pictograph titled “Favourite fruit in our class”. Each apple picture stands for 2 students. “Apples”: 4 apple pictures, standing for 8 students; “Bananas”: 2 and a half apple pictures, standing for 5 students; “Cherries”: 0 apple pictures, standing for 0 students; and “Grapes”: 1 and a half apple pictures, standing for 3 students.",
     );
   });
 

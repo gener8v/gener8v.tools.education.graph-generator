@@ -1,5 +1,5 @@
 import { getImageNames, imageDescriptions, type ImageName } from "../../images/index";
-import { cleanText, formatList, isUnitShaped, quoteText, sourceOf, stateMeasurement } from "../format";
+import { cleanText, formatDerived, isUnitShaped, quoteText, sourceOf, stateMeasurement } from "../format";
 import { createIssue, pointer } from "../issues";
 import type { Provenance } from "../result";
 import { intervalsIn } from "../value-scale";
@@ -53,6 +53,41 @@ export function imageCount(value: number, unitValue: number): ImageCount {
  * review CR-001; quality review QR-005).
  */
 export const imagesDrawn = ({ whole, fraction }: ImageCount): number => whole + (fraction > 0 ? 1 : 0);
+
+/** How close a remainder must be to a named fraction to be called by it: well above decimal noise. */
+const FRACTION_TOLERANCE = 1e-9;
+
+/**
+ * The remainders a text alternative names in words, as said after a whole count ("2 and a half")
+ * and alone ("half a"). Any other remainder is "part of" a picture.
+ */
+const NAMED_FRACTIONS: readonly { readonly value: number; readonly after: string; readonly alone: string }[] = [
+  { value: 1 / 2, after: "a half", alone: "half a" },
+  { value: 1 / 3, after: "a third", alone: "a third of a" },
+  { value: 2 / 3, after: "two thirds", alone: "two thirds of a" },
+  { value: 1 / 4, after: "a quarter", alone: "a quarter of a" },
+  { value: 3 / 4, after: "three quarters", alone: "three quarters of a" },
+];
+
+/**
+ * The pictures one value draws, as a text alternative says them (DGP-REQ-004; issue #15): "3 star
+ * pictures", "2 and a half star pictures", "half a star picture", "2 star pictures and part of
+ * another". Halves, thirds and quarters are named; any other remainder is "part of" a picture. The
+ * counts come from `imageCount`, the one the drawing uses, so the text and the drawing agree.
+ */
+// @spec DGP-REQ-004
+export function statePictures({ whole, fraction }: ImageCount, image: ImageName): string {
+  const picture = `${image} picture`;
+  const counted = (n: number) => `${formatDerived(n)} ${picture}${n === 1 ? "" : "s"}`;
+  if (fraction === 0) return counted(whole);
+  const named = NAMED_FRACTIONS.find((f) => Math.abs(fraction - f.value) < FRACTION_TOLERANCE);
+  if (whole === 0) return named === undefined ? `part of a ${picture}` : `${named.alone} ${picture}`;
+  return named === undefined ? `${counted(whole)} and part of another` : `${formatDerived(whole)} and ${named.after} ${picture}s`;
+}
+
+/** "a", "a; and b", "a; b; and c": a list whose items hold commas of their own. */
+const formatClauses = (items: readonly string[]): string =>
+  items.length <= 1 ? items.join("") : `${items.slice(0, -1).join("; ")}; and ${items[items.length - 1]}`;
 
 const UNITS = "units";
 
@@ -148,9 +183,12 @@ function definePictograph(): GraphTypeDefinition<Pictograph> {
       } satisfies DomainCheck<Pictograph>,
     ],
     /**
-     * "A pictograph titled “Pets”. Each apple stands for 2 students. “Cats”: 7 students; “Dogs”: 4
+     * "A pictograph titled “Pets”. Each apple picture stands for 2 students. “Cats”: 3 and a half
+     * apple pictures, standing for 7 students, and “Dogs”: 2 apple pictures, standing for 4
      * students." The type, the title, the image, its unit value and label, and every category with
-     * its value; caller text is quoted (DGP-REQ-004).
+     * the pictures it draws and the value they stand for; caller text is quoted (DGP-REQ-004).
+     * "apple picture" names the picture and the label names the thing counted, so a picture count
+     * cannot be heard as a total (issue #15).
      */
     // @spec DGP-REQ-004, DGP-REQ-027
     describe: (p: Pictograph, provenance: Provenance) => {
@@ -162,14 +200,17 @@ function definePictograph(): GraphTypeDefinition<Pictograph> {
       const valueUnit = isUnitShaped(unit) ? unit : undefined;
       const sentences = [
         `A pictograph${titled}.`,
-        `Each ${p.unitImage} stands for ${stateMeasurement(p.unitValue, sourceOf(provenance, "unitValue"), unit)}.`,
+        `Each ${p.unitImage} picture stands for ${stateMeasurement(p.unitValue, sourceOf(provenance, "unitValue"), unit)}.`,
       ];
       const entries: string[] = [];
       p.categories.forEach((category, i) => {
         const value = p.values[i];
-        if (value !== undefined) entries.push(`${quoteText(category.name)}: ${stateMeasurement(value, sourceOf(provenance, `values/${i}`), valueUnit)}`);
+        if (value === undefined) return;
+        const pictures = statePictures(imageCount(value, p.unitValue), p.unitImage);
+        entries.push(`${quoteText(category.name)}: ${pictures}, standing for ${stateMeasurement(value, sourceOf(provenance, `values/${i}`), valueUnit)}`);
       });
-      sentences.push(`${formatList(entries)}.`);
+      // Each entry holds a comma of its own, so entries are joined by semicolons (issue #15).
+      sentences.push(`${formatClauses(entries)}.`);
       return sentences.join(" ");
     },
   };
