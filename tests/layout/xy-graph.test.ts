@@ -9,6 +9,7 @@ import {
   PLANE_MARKER_REACH,
   PLANE_MIN_RATIO,
   PLANE_ROOM,
+  PLANE_X_END_LABEL_LENGTH,
   type XyGraph,
   planeLengths,
   planeRooms,
@@ -23,7 +24,7 @@ import { textWidth } from "../../src/layout/kit/text";
 import { LINE_HEIGHT, SCENE_MARGIN, titleBlock } from "../../src/layout/kit/title";
 import { AXIS_LABEL_MAX_LINES } from "../../src/layout/kit/value-scale";
 import { SCENE_WIDTH, type Scene, type SceneNode } from "../../src/layout/scene";
-import { LABEL_MAX_LINES, MAX_PLOT_HEIGHT, MIN_PLOT_WIDTH, planeAxes, xyGraphLayout } from "../../src/layout/xy-graph";
+import { LABEL_MAX_LINES, MAX_PLOT_HEIGHT, MIN_PLOT_WIDTH, X_END_LABEL_LENGTH, planeAxes, xyGraphLayout } from "../../src/layout/xy-graph";
 import { oneClusterTexts, wordsOf } from "../fixtures/plain-text";
 import { attr, boundsOf, nameOf, overlap } from "../fixtures/scene-geometry";
 
@@ -274,10 +275,17 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
   interface Plane {
     readonly x: [number, number];
     readonly y: [number, number];
-    readonly description: { type: "xy-graph"; xAxis: { min: number; max: number; showTickLabels?: boolean }; yAxis: { min: number; max: number; showTickLabels?: boolean }; showGrid: true; yAxisLabel?: string };
+    readonly description: {
+      type: "xy-graph";
+      xAxis: { min: number; max: number; showTickLabels?: boolean };
+      yAxis: { min: number; max: number; showTickLabels?: boolean };
+      showGrid: true;
+      xAxisLabel?: string;
+      yAxisLabel?: string;
+    };
   }
   const round = (value: number) => (value === 0 ? 0 : Number(value.toPrecision(12)));
-  const plane = (x: [number, number], y: [number, number], options: { yAxisLabel?: string; hideX?: boolean; hideY?: boolean } = {}): Plane => ({
+  const plane = (x: [number, number], y: [number, number], options: { xAxisLabel?: string; yAxisLabel?: string; hideX?: boolean; hideY?: boolean } = {}): Plane => ({
     x,
     y,
     description: {
@@ -285,6 +293,7 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
       xAxis: { min: x[0], max: x[1], ...(options.hideX === true && { showTickLabels: false }) },
       yAxis: { min: y[0], max: y[1], ...(options.hideY === true && { showTickLabels: false }) },
       showGrid: true,
+      ...(options.xAxisLabel !== undefined && { xAxisLabel: options.xAxisLabel }),
       ...(options.yAxisLabel !== undefined && { yAxisLabel: options.yAxisLabel }),
     },
   });
@@ -308,14 +317,15 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
       yWhere: fc.constantFrom("through" as const, "positive" as const, "negative" as const),
       xStep: fc.integer({ min: 0, max: 20 }),
       yStep: fc.integer({ min: 0, max: 20 }),
+      xAxisLabel: fc.constantFrom(undefined, undefined, "x", "Time (hours)", "Distance from home, in metres along the road"),
       yAxisLabel: fc.constantFrom(undefined, "Distance", "Distance from home, in metres along the road"),
       hideX: fc.constantFrom(false, false, false, false, true),
       hideY: fc.constantFrom(false, false, false, false, true),
     })
-    .map(({ xSpan, ratio, xWhere, yWhere, xStep, yStep, yAxisLabel, hideX, hideY }) => {
+    .map(({ xSpan, ratio, xWhere, yWhere, xStep, yStep, xAxisLabel, yAxisLabel, hideX, hideY }) => {
       // A negative ratio carries a free y span instead.
       const ySpan = ratio < 0 ? -ratio : round(xSpan * ratio);
-      return plane(placed(xSpan, xWhere, xStep), placed(ySpan, yWhere, yStep), { yAxisLabel, hideX, hideY });
+      return plane(placed(xSpan, xWhere, xStep), placed(ySpan, yWhere, yStep), { xAxisLabel, yAxisLabel, hideX, hideY });
     })
     // Inside the axis limit, ±10⁹.
     .filter(({ x, y }) => Math.max(-x[0], x[1], -y[0], y[1]) <= 1e9);
@@ -326,6 +336,8 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
     [plane([0, 1000], [0, 1])],
     [plane([-2, 2], [-5, 5])],
     [plane([-10, 10], [0, 100], { yAxisLabel: "Distance" })],
+    [plane([-5, 5], [-5, 5], { xAxisLabel: "x", yAxisLabel: "y" })],
+    [plane([-5, 5], [0, 10], { xAxisLabel: "Distance from home, in metres along the road", yAxisLabel: "Distance" })],
     [plane([177.8, 1956], [0, 10000])],
   ];
 
@@ -382,6 +394,75 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
     expect(excluded / runs, `${excluded} of ${runs} excluded, for example ${example}`).toBeLessThanOrEqual(0.15);
   });
 
+  it("never changes a tick spacing the description gives, wherever the axis labels go (issue #14)", () => {
+    // The issue's grid: given every 1, with and without labels at the axes' ends.
+    for (const extra of [{}, { xAxisLabel: "x", yAxisLabel: "y" }, { xAxisLabel: wordsOf(CALLER_TEXT_LIMIT), yAxisLabel: wordsOf(CALLER_TEXT_LIMIT) }]) {
+      const description = graph([-5, 5], [-5, 5], { xAxis: { min: -5, max: 5, tickSpacing: 1 }, yAxis: { min: -5, max: 5, tickSpacing: 1 }, showGrid: true, ...extra });
+      const scene = sceneOf(description);
+      const plot = plotOf(scene, [-5, 5], [-5, 5]);
+      expect(stated(scene.textAlternative)).toEqual({ x: 1, y: 1 });
+      expect(drawnAt(grid(scene).x, niceTicks(-5, 5, 1).ticks, plot.xOf)).toBe(true);
+      expect(drawnAt(grid(scene).y, niceTicks(-5, 5, 1).ticks, plot.yOf)).toBe(true);
+    }
+    // Generated planes, each axis given its range's own spacing: labels or none, it is stated and drawn as given.
+    fc.assert(
+      fc.property(planes, ({ x, y, description }) => {
+        const given = { x: axisSpacing(x[0], x[1]), y: axisSpacing(y[0], y[1]) };
+        const withSpacing = { ...description, xAxis: { ...description.xAxis, tickSpacing: given.x }, yAxis: { ...description.yAxis, tickSpacing: given.y } };
+        const where = JSON.stringify(withSpacing);
+        const scene = sceneOf(withSpacing);
+        const plot = plotOf(scene, x, y);
+        expect(stated(scene.textAlternative), where).toEqual(given);
+        expect(drawnAt(grid(scene).x, niceTicks(x[0], x[1], given.x).ticks, plot.xOf), where).toBe(true);
+        expect(drawnAt(grid(scene).y, niceTicks(y[0], y[1], given.y).ticks, plot.yOf), where).toBe(true);
+      }),
+      { numRuns: 300, examples },
+    );
+  });
+
+  it("puts each axis label inside the drawing and clear of every tick label and of the other label, at its axis's positive end where the axes cross inside (issue #14)", () => {
+    let crossing = 0;
+    fc.assert(
+      fc.property(planes, ({ x, y, description }) => {
+        if (planeAxes(x, y).quadrants === 1) return;
+        crossing++;
+        const where = JSON.stringify(description);
+        const scene = sceneOf(description);
+        const plot = plotOf(scene, x, y);
+        const label = defaultStyle.fontSizes.label;
+        const all = texts(scene).filter((node) => num(node, "font-size") === label);
+        // No label is drawn upward where the axes cross inside.
+        expect(all.filter((node) => attr(node, "transform") !== undefined), where).toEqual([]);
+        const xLines = all.filter((node) => boundsOf(node).x0 > plot.right).map(boundsOf);
+        const yLines = all.filter((node) => boundsOf(node).x0 <= plot.right && boundsOf(node).y1 < plot.top).map(boundsOf);
+        // Every label line is one or the other, never both, and there are as many as the description asks for.
+        expect(xLines.length + yLines.length, where).toBe(all.length);
+        expect(xLines.length > 0, where).toBe(description.xAxisLabel !== undefined);
+        expect(yLines.length > 0, where).toBe(description.yAxisLabel !== undefined);
+        for (const line of [...xLines, ...yLines]) {
+          expect(line.x0, where).toBeGreaterThanOrEqual(0);
+          expect(line.x1, where).toBeLessThanOrEqual(SCENE_WIDTH);
+          expect(line.y0, where).toBeGreaterThanOrEqual(0);
+          expect(line.y1, where).toBeLessThanOrEqual(scene.height);
+          for (const tick of tickTexts(scene)) expect(overlap(line, boundsOf(tick)), `${nameOf(line)} on ${nameOf(boundsOf(tick))}: ${where}`).toBe(false);
+        }
+        for (const a of xLines) for (const b of yLines) expect(overlap(a, b), where).toBe(false);
+        // "x" is level with the x-axis; "y" is centered on the y-axis, unless held inside the drawing.
+        if (xLines.length > 0) expect(Math.abs((Math.min(...xLines.map((b) => b.y0)) + Math.max(...xLines.map((b) => b.y1))) / 2 - plot.xAxisY), where).toBeLessThan(1);
+        // The y label's lines share one center, held inside the drawing by its widest line.
+        if (yLines.length > 0) {
+          const centers = yLines.map((line) => (line.x0 + line.x1) / 2);
+          for (const center of centers) expect(Math.abs(center - centers[0]!), where).toBeLessThan(0.5);
+          const held = Math.min(...yLines.map((b) => b.x0)) <= SCENE_MARGIN + 0.5 || Math.max(...yLines.map((b) => b.x1)) >= SCENE_WIDTH - SCENE_MARGIN - 0.5;
+          if (!held) expect(Math.abs(centers[0]! - plot.yAxisX), where).toBeLessThan(1);
+        }
+      }),
+      { numRuns: 300, examples },
+    );
+    // Two of every three ranges run through zero or not at random; most planes cross inside.
+    expect(crossing).toBeGreaterThan(100);
+  });
+
   it("bounds each axis's drawn length from numbers alone: planeLengths never exceeds the plot drawn", () => {
     fc.assert(
       fc.property(planes, ({ x, y, description }) => {
@@ -400,6 +481,7 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
     expect(PLANE_AXIS_LABEL_LINES).toBe(AXIS_LABEL_MAX_LINES);
     expect(PLANE_LINE_HEIGHT).toBe(LINE_HEIGHT);
     expect(PLANE_MARKER_REACH).toBe(MARKER_REACH);
+    expect(PLANE_X_END_LABEL_LENGTH).toBe(X_END_LABEL_LENGTH);
     // The 4-unit gaps are private to the layout, so the plots below pin them: each range keeps its
     // own spacing, and its y-axis label wraps to two lines, so the bound is the plot drawn.
     const yAxisLabel = "Distance from home, in metres along the road";
@@ -412,7 +494,9 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
     for (const [x, y, extra] of cases) {
       const description = graph(x, y, extra);
       const scene = sceneOf(description);
-      expect(texts(scene).filter((node) => attr(node, "transform") !== undefined)).toHaveLength(2);
+      // Upward on the left when both axes run along the edges; across, above the y-axis, where they cross inside (issue #14).
+      const crossInside = planeAxes(x, y).quadrants > 1;
+      expect(texts(scene).filter((node) => attr(node, "transform") !== undefined)).toHaveLength(crossInside ? 0 : 2);
       const plot = plotOf(scene, x, y);
       const lengths = planeLengths(normalizedOf(description));
       expect(Math.abs(lengths.x - plot.width), JSON.stringify(description)).toBeLessThanOrEqual(0.01 + 1e-9);
@@ -443,7 +527,7 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
         // ticket and after it where neither axis changes. Where one axis changes, its labels may narrow
         // and widen the plot, so the other axis is judged at the length drawn before, not the new one.
         const unchanged = drawnAt(drawn.x, xRanged.ticks, plot.xOf) && drawnAt(drawn.y, yRanged.ticks, plot.yOf);
-        if (description.yAxisLabel === undefined && unchanged) {
+        if (description.yAxisLabel === undefined && description.xAxisLabel === undefined && unchanged) {
           expect(Math.abs(lengths.x - plot.width), where).toBeLessThanOrEqual(0.01 + 1e-9);
           expect(Math.abs(lengths.y - plot.height), where).toBeLessThanOrEqual(0.01 + 1e-9);
         }
@@ -667,24 +751,74 @@ describe("equal units (NLC-REQ-032, prd/TC-001)", () => {
 describe("axis labels, title and text alternative (NLC-REQ-031, NLC-REQ-012, GSV-REQ-040)", () => {
   const example: unknown = JSON.parse(readFileSync("examples/xy-graph.json", "utf8"));
 
-  it("draws the title first with titleBlock, the y-axis label upward on the left and the x-axis label below", () => {
+  /** Where an axis label sits against the plot: "x" past the x-axis's right end, level with it, and "y" above the y-axis's top end, centered on it. */
+  const expectAtEnds = (scene: Scene, x: [number, number], y: [number, number], xLines: string | string[], yLines: string | string[]) => {
+    const plot = plotOf(scene, x, y);
+    // A label's block: the bounds of all its lines.
+    const block = (wanted: string | string[]) => {
+      const nodes = [wanted].flat().map((text) => texts(scene).find((node) => node.text === text)!);
+      for (const node of nodes) expect(attr(node, "transform")).toBeUndefined();
+      const all = nodes.map(boundsOf);
+      return { x0: Math.min(...all.map((b) => b.x0)), x1: Math.max(...all.map((b) => b.x1)), y0: Math.min(...all.map((b) => b.y0)), y1: Math.max(...all.map((b) => b.y1)) };
+    };
+    const xLabel = block(xLines);
+    const yLabel = block(yLines);
+    expect(xLabel.x0).toBeGreaterThan(plot.right);
+    expect(Math.abs((xLabel.y0 + xLabel.y1) / 2 - plot.xAxisY)).toBeLessThan(1);
+    expect(yLabel.y1).toBeLessThan(plot.top);
+    expect(Math.abs((yLabel.x0 + yLabel.x1) / 2 - plot.yAxisX)).toBeLessThan(1);
+  };
+
+  it("draws the title first with titleBlock, and on the example's four-quadrant grid puts “x” past the x-axis's right end and “y” above the y-axis's top (issue #14)", () => {
     const scene = sceneOf(example);
     const block = titleBlock("A walk across town");
     expect(scene.nodes.slice(0, block.nodes.length)).toEqual(block.nodes);
-    const plot = plotOf(scene, [-5, 5], [-5, 5]);
+    // "Blocks east" wraps to the 64 units past the x-axis's end.
+    expectAtEnds(scene, [-5, 5], [-5, 5], ["Blocks", "east"], "Blocks north");
+  });
+
+  it("puts the labels at the axes' positive ends on the issue's four-quadrant grid, clear of every tick label (issue #14)", () => {
+    const scene = sceneOf(graph([-5, 5], [-5, 5], { xAxisLabel: "x", yAxisLabel: "y" }));
+    expectAtEnds(scene, [-5, 5], [-5, 5], "x", "y");
+    const labels = ["x", "y"].map((text) => boundsOf(texts(scene).find((node) => node.text === text)!));
+    for (const label of labels) for (const tick of tickTexts(scene)) expect(overlap(label, boundsOf(tick)), nameOf(boundsOf(tick))).toBe(false);
+  });
+
+  it("puts the labels at the axes' positive ends when only one axis runs through the inside (issue #14)", () => {
+    // y-axis through the middle, x-axis along the bottom: a label centered below would sit under the y-axis.
+    expectAtEnds(sceneOf(graph([-5, 5], [0, 10], { xAxisLabel: "x", yAxisLabel: "y" })), [-5, 5], [0, 10], "x", "y");
+    // x-axis through the middle, y-axis along the left: a label centered on the left would sit at the x-axis's end.
+    expectAtEnds(sceneOf(graph([0, 10], [-5, 5], { xAxisLabel: "x", yAxisLabel: "y" })), [0, 10], [-5, 5], "x", "y");
+    // Every x negative and y through the middle: the x-axis's right end meets the y-axis on the right edge, and "x" clears its tick labels.
+    const right = sceneOf(graph([-10, -2], [-5, 5], { xAxisLabel: "x", yAxisLabel: "y" }));
+    expectAtEnds(right, [-10, -2], [-5, 5], "x", "y");
+    const x = boundsOf(texts(right).find((node) => node.text === "x")!);
+    for (const tick of tickTexts(right)) expect(overlap(x, boundsOf(tick)), nameOf(boundsOf(tick))).toBe(false);
+  });
+
+  it("keeps the y-axis label upward on the left and the x-axis label below when both axes run along the edges (first quadrant)", () => {
+    const scene = sceneOf(graph([0, 10], [0, 10], { xAxisLabel: "Blocks east", yAxisLabel: "Blocks north" }));
+    const plot = plotOf(scene, [0, 10], [0, 10]);
     const yLabel = texts(scene).find((node) => node.text === "Blocks north")!;
     expect(String(attr(yLabel, "transform"))).toMatch(/^rotate\(-90 /);
     expect(boundsOf(yLabel).x1).toBeLessThan(plot.left);
+    expect(Math.abs((boundsOf(yLabel).y0 + boundsOf(yLabel).y1) / 2 - (plot.top + plot.bottom) / 2)).toBeLessThan(1);
     const xLabel = texts(scene).find((node) => node.text === "Blocks east")!;
     expect(boundsOf(xLabel).y0).toBeGreaterThan(Math.max(...tickTexts(scene).map((node) => boundsOf(node).y1)));
+    expect(Math.abs((boundsOf(xLabel).x0 + boundsOf(xLabel).x1) / 2 - (plot.left + plot.right) / 2)).toBeLessThan(1);
   });
 
-  it("cuts long axis labels to two lines and the title to three", () => {
+  it("cuts long axis labels to two lines and the title to three, wherever the labels go", () => {
     const long = wordsOf(CALLER_TEXT_LIMIT);
-    const scene = sceneOf(graph([-10, 10], [-10, 10], { title: long, xAxisLabel: long, yAxisLabel: long }));
-    expect(texts(scene).filter((node) => num(node, "font-size") === defaultStyle.fontSizes.title)).toHaveLength(3);
-    expect(texts(scene).filter((node) => attr(node, "transform") !== undefined)).toHaveLength(2);
-    expect(labelTexts(scene)).toHaveLength(2);
+    const crossing = sceneOf(graph([-10, 10], [-10, 10], { title: long, xAxisLabel: long, yAxisLabel: long }));
+    expect(texts(crossing).filter((node) => num(node, "font-size") === defaultStyle.fontSizes.title)).toHaveLength(3);
+    // Both labels across, two lines each, at the axes' ends.
+    expect(texts(crossing).filter((node) => attr(node, "transform") !== undefined)).toHaveLength(0);
+    expect(labelTexts(crossing)).toHaveLength(4);
+    for (const node of labelTexts(crossing)) expect(boundsOf(node).x1).toBeLessThanOrEqual(SCENE_WIDTH);
+    const edges = sceneOf(graph([0, 10], [0, 10], { xAxisLabel: long, yAxisLabel: long }));
+    expect(texts(edges).filter((node) => attr(node, "transform") !== undefined)).toHaveLength(2);
+    expect(labelTexts(edges)).toHaveLength(2);
   });
 
   it("states the definition's text alternative as its own", () => {

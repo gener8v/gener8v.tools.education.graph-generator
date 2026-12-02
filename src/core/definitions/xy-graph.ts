@@ -96,11 +96,15 @@ export const PLANE_AXIS_LABEL_LINES = 2;
 export const PLANE_LINE_HEIGHT = 1.2;
 /** How far a marker reaches from its point: `MARKER_REACH`. */
 export const PLANE_MARKER_REACH = (defaultStyle.markerSize / 2) * 1.5;
+/** The length an x-axis label wraps to past the x-axis's right end, where the axes cross inside the plot: `X_END_LABEL_LENGTH`. */
+export const PLANE_X_END_LABEL_LENGTH = 64;
 
 /**
  * A lower bound on the plot's width (`x`) and height (`y`) as the layout draws it (NLC-REQ-032),
  * from numbers alone, mirroring the layout's `plotRoom`: the room across (`PLANE_ROOM`) less the
- * y-axis label's lines and a gap when there is one, and on each side the most of a marker's reach,
+ * y-axis label's lines and a gap when there is one and both axes run along the edges, or, where
+ * the axes cross inside the plot, a gap and the whole length an x-axis label wraps to past the
+ * x-axis's right end, when there is one (the y-axis label is then above the plot; issue #14); and on each side the most of a marker's reach,
  * half the widest x tick label and, on the y labels' side, half a tick, a gap and the widest y tick
  * label. Labels are measured at the given spacing or the range's own: a coarser one never prints a
  * wider label, so the layout draws a plot at least this long (NLC TICKET-009).
@@ -116,7 +120,10 @@ export function planeLengths(graph: XyGraph): { x: number; y: number } {
     for (const tick of drawn.ticks) width = Math.max(width, tickLabelWidth(axisTickLabel(tick, drawn.spacing), tickFont));
     return width;
   };
-  const yLabelRoom = cleaned(graph.yAxisLabel) === "" ? 0 : PLANE_AXIS_LABEL_LINES * labelFont * PLANE_LINE_HEIGHT + PLANE_GAP;
+  // Where either axis runs through the inside of the plot, the labels sit at the axes' ends (issue #14).
+  const atEnds = quadrantCount(graph.xAxis, graph.yAxis) > 1;
+  const yLabelRoom = atEnds || cleaned(graph.yAxisLabel) === "" ? 0 : PLANE_AXIS_LABEL_LINES * labelFont * PLANE_LINE_HEIGHT + PLANE_GAP;
+  const xEndRoom = atEnds && cleaned(graph.xAxisLabel) !== "" ? PLANE_GAP + PLANE_X_END_LABEL_LENGTH : 0;
   const xOverhang = widest(graph.xAxis) / 2;
   const yTickRoom = defaultStyle.tickLength / 2 + (graph.yAxis.showTickLabels === false ? 0 : PLANE_GAP + widest(graph.yAxis));
   // The y tick labels sit left of the y-axis, unless every x is negative and it runs down the right edge.
@@ -124,7 +131,7 @@ export function planeLengths(graph: XyGraph): { x: number; y: number } {
   const reach = (withYLabels: boolean) => Math.max(PLANE_MARKER_REACH, xOverhang, withYLabels ? yTickRoom : 0);
   const [leftReach, rightReach] = [reach(yLabelsLeft), reach(!yLabelsLeft)];
   const { ratio } = planeShape(graph.xAxis, graph.yAxis);
-  const x = Math.min(PLANE_ROOM - yLabelRoom - leftReach - rightReach, MAX_PLOT_HEIGHT / ratio);
+  const x = Math.min(PLANE_ROOM - yLabelRoom - xEndRoom - leftReach - rightReach, MAX_PLOT_HEIGHT / ratio);
   return { x, y: x * ratio };
 }
 

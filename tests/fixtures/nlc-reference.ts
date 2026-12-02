@@ -55,7 +55,10 @@ export function numberLineReference(description: NumberLine): { left: number; ri
  * the widest tick label on the y-axis's side and half the widest x tick label (at least a marker's
  * reach); it is at most 360 tall and 1/6 to 3 as tall as wide, one unit of each axis the same length
  * when that fits. It starts below the title and the room its tick labels and y-axis label need above.
- * The axes cross at 0, or at the range's end nearest it.
+ * The axes cross at 0, or at the range's end nearest it. Where either range runs from below 0 to
+ * above it, the axes cross inside the plot and the labels move to the axes' ends (issue #14): the
+ * y-axis label takes no room on the left but a gap and its depth above whatever tops the y-axis,
+ * and the x-axis label, wrapped to 64, takes a gap and its widest line from the room on the right.
  */
 export function xyReference(description: XyGraph) {
   const { xAxis, yAxis } = description;
@@ -64,12 +67,15 @@ export function xyReference(description: XyGraph) {
   const showX = xAxis.showTickLabels !== false;
   const showY = yAxis.showTickLabels !== false;
   const yLabel = axisLabelLines(description.yAxisLabel, 160);
-  const yLabelRoom = yLabel.length > 0 ? axisLabelDepth(yLabel) + GAP : 0;
+  const crossInside = (xAxis.min < 0 && xAxis.max > 0) || (yAxis.min < 0 && yAxis.max > 0);
+  const xEndLabel = crossInside ? axisLabelLines(description.xAxisLabel, 64) : [];
+  const yLabelRoom = !crossInside && yLabel.length > 0 ? axisLabelDepth(yLabel) + GAP : 0;
+  const xEndRoom = xEndLabel.length > 0 ? GAP + xEndLabel.reduce((most, text) => Math.max(most, textWidth(text, defaultStyle.fontSizes.label)), 0) : 0;
   const yTickRoom = HALF_TICK + (showY ? GAP + widest(yTicks.ticks.map((tick) => tickLabel(tick, yTicks.spacing))) : 0);
   const xOverhang = showX ? widest(xTicks.ticks.map((tick) => tickLabel(tick, xTicks.spacing))) / 2 : 0;
   const yOnRight = xAxis.max < 0;
   const left = MARGIN + yLabelRoom + Math.max(MARKER_REACH, xOverhang, yOnRight ? 0 : yTickRoom);
-  const right = DRAWING_WIDTH - MARGIN - Math.max(MARKER_REACH, xOverhang, yOnRight ? yTickRoom : 0);
+  const right = DRAWING_WIDTH - MARGIN - Math.max(MARKER_REACH, xOverhang, yOnRight ? yTickRoom : 0) - xEndRoom;
   const ratio = clamp((yAxis.max - yAxis.min) / (xAxis.max - xAxis.min), 1 / 6, 3);
   const width = Math.min(right - left, 360 / ratio);
   const height = width * ratio;
@@ -77,7 +83,11 @@ export function xyReference(description: XyGraph) {
   const xTickRoom = HALF_TICK + (showX ? GAP + TICK_FONT * LINE_HEIGHT : 0);
   const yLabelReach = yLabel.reduce((reach, text) => Math.max(reach, textWidth(text, defaultStyle.fontSizes.label) / 2), 0);
   const above = yAxis.max < 0;
-  const plotTop = titleBlock(description.title).height + MARGIN + Math.max(MARKER_REACH, showY ? TICK_FONT / 2 : 0, above ? xTickRoom : 0, Math.max(0, yLabelReach - height / 2));
+  // An x label at the axes' ends is centered on the x-axis: the part of its half depth that reaches above the plot needs room there.
+  const xRise = Math.max(0, axisLabelDepth(xEndLabel) / 2 - (height * (yAxis.max - clamp(0, yAxis.min, yAxis.max))) / (yAxis.max - yAxis.min));
+  const yTopReach = Math.max(MARKER_REACH, showY ? TICK_FONT / 2 : 0, above ? xTickRoom : 0, xRise);
+  const room = crossInside ? yTopReach + (yLabel.length > 0 ? GAP + axisLabelDepth(yLabel) : 0) : Math.max(yTopReach, Math.max(0, yLabelReach - height / 2));
+  const plotTop = titleBlock(description.title).height + MARGIN + room;
   const [plotRight, plotBottom] = [plotLeft + width, plotTop + height];
   const xOf = linear([xAxis.min, xAxis.max], [plotLeft, plotRight]);
   const yOf = linear([yAxis.min, yAxis.max], [plotBottom, plotTop]);
