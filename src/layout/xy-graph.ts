@@ -26,8 +26,14 @@ export { MAX_PLOT_HEIGHT };
  * agree on when units stop being equal.
  */
 export const MIN_PLOT_WIDTH = MAX_PLOT_HEIGHT / PLANE_MAX_RATIO;
-/** The length the y-axis label wraps to, read upward beside the plot; it may reach past a short plot. */
+/** The length the y-axis label wraps to, read upward beside the plot (or across, above its top end); it may reach past a short plot. */
 const Y_LABEL_LENGTH = 160;
+/**
+ * The length the x-axis label wraps to past the x-axis's right end, where the axes cross inside the
+ * plot. The core's `planeLengths` reserves it whole (`PLANE_X_END_LABEL_LENGTH`), as it reserves two
+ * lines of y-axis label, so the plot drawn is never shorter than the one `describe` spaced the ticks for.
+ */
+export const X_END_LABEL_LENGTH = 64;
 /** How many rows outward from a point its label may move, to clear the labels near it. */
 const LABEL_ROWS = 2;
 /** Space between the plot, its labels and the title, and between a label and what it labels. */
@@ -132,6 +138,34 @@ interface PlotRoom {
   readonly right: number;
   /** How far below the plot the x tick labels, a marker's reach, half a y tick label or the y-axis label reach. */
   readonly below: number;
+  /** Where the axes cross inside the plot: how far past the x-axis's right end, and above the y-axis's top end, what is drawn there reaches (`AxisEnds`). */
+  readonly endReach: { readonly right: number; readonly top: number };
+}
+
+/**
+ * Where the axis labels go (issue #14): beside and below the plot when both axes run along its
+ * edges (one quadrant), or at each axis's positive end when either runs through the inside (two or
+ * four quadrants): "x" past the x-axis's right end and "y" above the y-axis's top end, so neither
+ * sits at an end of the other axis. Each holds the label's wrapped lines.
+ */
+interface AxisLabels {
+  readonly atEnds: boolean;
+  readonly x: readonly string[];
+  readonly y: readonly string[];
+}
+
+/** The axis labels' lines and where they go, for `axes`; an x label beside and below the plot is wrapped once the plot's room is known. */
+// @spec NLC-REQ-031
+function axisLabelsOf(graph: XyGraph, axes: PlaneAxes): AxisLabels {
+  const atEnds = axes.quadrants > 1;
+  return { atEnds, x: atEnds ? axisLabelLines(graph.xAxisLabel, X_END_LABEL_LENGTH) : [], y: axisLabelLines(graph.yAxisLabel, Y_LABEL_LENGTH) };
+}
+
+/** The widest of an axis label's lines, at the label size. */
+function widestLine(lines: readonly string[]): number {
+  let width = 0;
+  for (const text of lines) width = Math.max(width, textWidth(text, defaultStyle.fontSizes.label));
+  return width;
 }
 
 /**
@@ -149,18 +183,22 @@ function plotRoom(
   axes: PlaneAxes,
   ticks: PlaneTicks,
   yTickLabels: ReadonlyMap<number, string>,
-  yLabel: readonly string[],
+  labels: AxisLabels,
   titleHeight: number,
 ): PlotRoom {
   const { xAxis, yAxis } = graph;
   const { x: xTicks, y: yTicks, showX, showY } = ticks;
   const tickFont = defaultStyle.fontSizes.tickLabel;
   const half = defaultStyle.tickLength / 2;
+  const yLabel = labels.atEnds ? [] : labels.y;
   const yLabelRoom = yLabel.length > 0 ? axisLabelDepth(yLabel) + GAP : 0;
   const yTickRoom = half + (showY ? TICK_LABEL_GAP + widest(yTicks.ticks.map((tick) => (yTickLabels.get(tick) ?? tickLabel(tick, yTicks.spacing)))) : 0);
   const xOverhang = showX ? widest(xTicks.ticks.map((tick) => tickLabel(tick, xTicks.spacing))) / 2 : 0;
+  const rightReach = Math.max(MARKER_REACH, xOverhang, axes.yLabelSide === "right" ? yTickRoom : 0);
+  // An x label past the axis's right end takes its width and a gap from the room across (issue #14).
+  const xEndRoom = labels.x.length > 0 ? GAP + widestLine(labels.x) : 0;
   const left = SCENE_MARGIN + yLabelRoom + Math.max(MARKER_REACH, xOverhang, axes.yLabelSide === "left" ? yTickRoom : 0);
-  const right = SCENE_WIDTH - SCENE_MARGIN - Math.max(MARKER_REACH, xOverhang, axes.yLabelSide === "right" ? yTickRoom : 0);
+  const right = SCENE_WIDTH - SCENE_MARGIN - rightReach - xEndRoom;
   const plane = planeAxes([xAxis.min, xAxis.max], [yAxis.min, yAxis.max], right - left);
   const plotLeft = left + (right - left - plane.width) / 2;
   const plotRight = plotLeft + plane.width;
@@ -170,7 +208,17 @@ function plotRoom(
   let yLabelReach = 0;
   for (const text of yLabel) yLabelReach = Math.max(yLabelReach, textWidth(text, defaultStyle.fontSizes.label) / 2);
   const overhang = Math.max(0, yLabelReach - plane.height / 2);
-  const plotTop = titleHeight + SCENE_MARGIN + Math.max(edge, plane.xLabelSide === "above" ? xTickRoom : 0, overhang);
+  // At the axes' ends: an x label centered on the x-axis may rise above the plot or drop below it,
+  // by however much of its half depth the axis's distance from that edge does not cover. Above the
+  // y-axis's top end go what is there (a tick label, a marker, the x tick labels of a top-edge
+  // x-axis, a rising x label), then the y label (issue #14).
+  const xHalf = labels.x.length > 0 ? axisLabelDepth(labels.x) / 2 : 0;
+  const xAxisFromTop = (plane.height * (yAxis.max - plane.xAxisAt)) / (yAxis.max - yAxis.min);
+  const xRise = Math.max(0, xHalf - xAxisFromTop);
+  const xDrop = Math.max(0, xHalf - (plane.height - xAxisFromTop));
+  const topReach = Math.max(edge, plane.xLabelSide === "above" ? xTickRoom : 0, xRise);
+  const above = labels.atEnds ? topReach + (labels.y.length > 0 ? GAP + axisLabelDepth(labels.y) : 0) : Math.max(topReach, overhang);
+  const plotTop = titleHeight + SCENE_MARGIN + above;
   const plotBottom = plotTop + plane.height;
   const xOf = linearScale([xAxis.min, xAxis.max], [plotLeft, plotRight]);
   const yOf = linearScale([yAxis.min, yAxis.max], [plotBottom, plotTop]);
@@ -179,7 +227,8 @@ function plotRoom(
     plot: { left: plotLeft, right: plotRight, top: plotTop, bottom: plotBottom, originX: xOf(plane.yAxisAt), originY: yOf(plane.xAxisAt), xOf, yOf },
     left,
     right,
-    below: Math.max(edge, plane.xLabelSide === "below" ? xTickRoom : 0, overhang),
+    below: Math.max(edge, plane.xLabelSide === "below" ? xTickRoom : 0, labels.atEnds ? 0 : overhang, xDrop),
+    endReach: { right: rightReach, top: topReach },
   };
 }
 
@@ -338,9 +387,34 @@ function elementLabels(graph: XyGraph, plot: Plot, obstacles: Obstacle[]): Place
 }
 
 /**
+ * The axis labels where the axes cross inside the plot (NLC-REQ-031; issue #14): the x label's
+ * lines start a gap past what the x-axis's right end carries and are centered on the axis's height;
+ * the y label's lines sit a gap above what the y-axis's top end carries, centered on the axis and
+ * held inside the drawing. `plotRoom` left room for both.
+ */
+// @spec NLC-REQ-031
+function drawEndAxisLabels(labels: AxisLabels, plot: Plot, endReach: { readonly right: number; readonly top: number }): SceneNode[] {
+  const { label: font } = defaultStyle.fontSizes;
+  const nodes: SceneNode[] = [];
+  if (labels.x.length > 0) {
+    const width = widestLine(labels.x);
+    const top = plot.originY - axisLabelDepth(labels.x) / 2;
+    for (const node of textLines(labels.x, plot.right + endReach.right + GAP + width / 2, top, font, defaultStyle.colors.text)) nodes.push(node);
+  }
+  if (labels.y.length > 0) {
+    const half = widestLine(labels.y) / 2;
+    const center = clamp(plot.originX, SCENE_MARGIN + half, SCENE_WIDTH - SCENE_MARGIN - half);
+    const top = plot.top - endReach.top - GAP - axisLabelDepth(labels.y);
+    for (const node of textLines(labels.y, center, top, font, defaultStyle.colors.text)) nodes.push(node);
+  }
+  return nodes;
+}
+
+/**
  * The x,y graph's layout (AD-002). From the top: the title (`titleBlock`), then the plot with the
- * y-axis label read upward on its left and the x-axis label centered below it (`axisLabelLines`,
- * NLC-REQ-031). By phase (quality review QR-001 on NLC TICKET-003):
+ * y-axis label read upward on its left and the x-axis label centered below it when both axes run
+ * along its edges, or, where the axes cross inside it, "x" past the x-axis's right end and "y"
+ * above the y-axis's top end (`axisLabelsOf`, `drawEndAxisLabels`, NLC-REQ-031; issue #14). By phase (quality review QR-001 on NLC TICKET-003):
  *
  * - `plotRoom` sizes the plot by `planeAxes` from the room left beside the y tick labels and half
  *   the widest x tick label, and centers it in that room.
@@ -378,9 +452,9 @@ export const xyGraphLayout: Layout<XyGraph> = (graph: XyGraph, provenance: Prove
   const blanks = zeroBlanks(graph, axes, ticks.showX);
   const xLabels = new Map<number, string>(blanks.x ? [[0, ""]] : []);
   const yLabels = new Map<number, string>(blanks.y ? [[0, ""]] : []);
-  const yLabel = axisLabelLines(graph.yAxisLabel, Y_LABEL_LENGTH);
+  const labels = axisLabelsOf(graph, axes);
   const title = titleBlock(graph.title);
-  const { plane, plot, left, right, below } = plotRoom(graph, axes, ticks, yLabels, yLabel, title.height);
+  const { plane, plot, left, right, below, endReach } = plotRoom(graph, axes, ticks, yLabels, labels, title.height);
 
   const nodes: SceneNode[] = [];
   for (const node of title.nodes) nodes.push(node);
@@ -402,14 +476,19 @@ export const xyGraphLayout: Layout<XyGraph> = (graph: XyGraph, provenance: Prove
     for (const node of textLines(lines, box.x + box.width / 2, box.y, defaultStyle.fontSizes.label, defaultStyle.colors.text)) nodes.push(node);
   }
 
-  // The axis labels: the y-axis's read upward on the left, centered on the plot; the x-axis's below.
-  const plotBox: Box = { x: plot.left, y: plot.top, width: plane.width, height: plane.height };
-  // Beside the plot however far it was narrowed, so the label stays next to its axis.
-  for (const node of drawLeftAxisLabel(yLabel, SCENE_MARGIN + plot.left - left, plotBox)) nodes.push(node);
-  const xLabel = axisLabelLines(graph.xAxisLabel, right - left);
-  if (xLabel.length > 0) {
-    for (const node of drawBottomAxisLabel(xLabel, { ...plotBox, x: left, width: right - left }, bottom + GAP)) nodes.push(node);
-    bottom += GAP + axisLabelDepth(xLabel);
+  if (labels.atEnds) {
+    // The axes cross inside the plot: each label at its axis's positive end (issue #14).
+    for (const node of drawEndAxisLabels(labels, plot, endReach)) nodes.push(node);
+  } else {
+    // Both axes on the edges: the y-axis's label read upward on the left, centered on the plot; the x-axis's below.
+    const plotBox: Box = { x: plot.left, y: plot.top, width: plane.width, height: plane.height };
+    // Beside the plot however far it was narrowed, so the label stays next to its axis.
+    for (const node of drawLeftAxisLabel(labels.y, SCENE_MARGIN + plot.left - left, plotBox)) nodes.push(node);
+    const xLabel = axisLabelLines(graph.xAxisLabel, right - left);
+    if (xLabel.length > 0) {
+      for (const node of drawBottomAxisLabel(xLabel, { ...plotBox, x: left, width: right - left }, bottom + GAP)) nodes.push(node);
+      bottom += GAP + axisLabelDepth(xLabel);
+    }
   }
 
   return {

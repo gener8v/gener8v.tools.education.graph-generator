@@ -52,7 +52,7 @@ Defines the axis-based graph types: number lines, two-dimensional (x, y) coordin
 - **NLC-REQ-028** *(must · change: graph-library)*: The system should plot each supplied point at its (x, y) coordinates
 - **NLC-REQ-029** *(must · change: graph-library)*: The system should draw each supplied line segment between its two endpoint coordinates
 - **NLC-REQ-030** *(must · change: graph-library)*: The system should accept an optional label and an optional color for each line segment
-- **NLC-REQ-031** *(must · change: graph-library)*: The system should accept axis labels for the x-axis and the y-axis per GSV-REQ-040
+- **NLC-REQ-031** *(must · change: graph-library)*: The system should accept axis labels for the x-axis and the y-axis per GSV-REQ-040. When both axes run along the plot's edges (one quadrant), the y-axis label is drawn upward on the plot's left and the x-axis label centered below it; when either axis runs through the inside of the plot (two or four quadrants), the x-axis label is drawn just past the x-axis's right end and the y-axis label just above the y-axis's top end, so neither sits at an end of the other axis. A tick spacing given in the description is never changed by where the labels go (issue #14) *(amended 2026-12-02 by xy-graph-axis-labels-at-ends)*
 - **NLC-REQ-032** *(must · change: graph-library)*: The system should draw one unit on the x-axis and one unit on the y-axis at equal lengths by default
 - **NLC-REQ-033** *(must · change: graph-library)*: The system should report a line segment whose two endpoints are the same point
 
