@@ -1,5 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
+import { imageCount, statePictures } from "../../src/core/definitions/pictograph";
 import { CALLER_TEXT_LIMIT } from "../../src/core/definitions/shared";
 import { cleanText, isUnitShaped, quoteText } from "../../src/core/format";
 import { validate } from "../../src/core/index";
@@ -7,6 +8,7 @@ import { REAL_STACKED_TEXT } from "../fixtures/plain-text";
 import { barGraphLayout } from "../../src/layout/bar-graph";
 import { lineGraphLayout } from "../../src/layout/line-graph";
 import { pictographLayout } from "../../src/layout/pictograph";
+import type { ImageName } from "../../src/images/index";
 import type { Layout } from "../../src/layout/registry";
 import { barGraphArb, lineGraphArb, pictographArb } from "../fixtures/data-graphs";
 import { loadExample } from "../fixtures/examples";
@@ -18,7 +20,7 @@ import { expectCovered } from "../helpers/sampling";
 // without an exponent is the text the caller wrote, never rounded as a drawn position is. A name and
 // its value are one entry, and the entries of a list (a line graph's series, or the one list of a bar
 // graph or pictograph) must follow each other in order, joined as a list is (", " and, before the
-// last, " and "), to the end of the sentence, so "3" is not found in "3.5" nor "Cat" in "Cats", and
+// last, " and "; a pictograph's entries hold commas, so "; " and "; and "), to the end of the sentence, so "3" is not found in "3.5" nor "Cat" in "Cats", and
 // an entry another series happens to share cannot stand in for a missing one. Each line-graph series'
 // sentence starts with its own label (or "Series N"), so the sentences are located by their known
 // heads in order, ending where the text ends, never by searching for the entries anywhere. The
@@ -38,6 +40,8 @@ interface Entry {
 interface Sentence {
   readonly head: string;
   readonly entries: readonly Entry[];
+  /** The joins between entries and before the last: ", " and " and ", or a pictograph's "; " and "; and ". */
+  readonly joins?: { readonly between: string; readonly last: string };
 }
 
 /**
@@ -46,13 +50,13 @@ interface Sentence {
  */
 function mismatch(text: string, sentences: readonly Sentence[], at: number): string | undefined {
   let position = at;
-  for (const [k, { head, entries }] of sentences.entries()) {
+  for (const [k, { head, entries, joins = { between: ", ", last: " and " } }] of sentences.entries()) {
     if (!text.startsWith(head, position)) return `sentence ${k} does not start with ${head || "its list"} at ${position}`;
     position += head.length;
     for (const [i, { entry, what }] of entries.entries()) {
       if (!text.startsWith(entry, position)) return `sentence ${k} lacks ${entry} for ${what} at ${position}`;
       position += entry.length;
-      const separator = i < entries.length - 2 ? ", " : i === entries.length - 2 ? " and " : ".";
+      const separator = i < entries.length - 2 ? joins.between : i === entries.length - 2 ? joins.last : ".";
       if (!text.startsWith(separator, position)) return `${entry} for ${what} is not followed by ${JSON.stringify(separator)}`;
       position += separator.length;
     }
@@ -94,11 +98,20 @@ function sentencesOf(description: Record<string, unknown>): Sentence[] {
     case "bar-graph":
       return [{ head: "", entries: categories.map((category, i) => ({ entry: `${quoteText(category.name)} is ${String((description["values"] as number[])[i])}`, what: `category ${i}` })) }];
     default: {
-      // A unit that reads as one follows each value; a longer one is stated once, in the key.
+      // A unit that reads as one follows each value; a longer one is stated once, in the key. Each
+      // entry names the pictures drawn, then the value they stand for (issue #15).
       const label = typeof description["valueUnitLabel"] === "string" ? cleanText(description["valueUnitLabel"]) : "";
       const unit = label === "" ? "units" : label;
       const suffix = isUnitShaped(unit) ? ` ${unit}` : "";
-      return [{ head: "", entries: categories.map((category, i) => ({ entry: `${quoteText(category.name)}: ${String((description["values"] as number[])[i])}${suffix}`, what: `category ${i}` })) }];
+      const values = description["values"] as number[];
+      const pictures = (i: number) => statePictures(imageCount(values[i]!, description["unitValue"] as number), description["unitImage"] as ImageName);
+      return [
+        {
+          head: "",
+          entries: categories.map((category, i) => ({ entry: `${quoteText(category.name)}: ${pictures(i)}, standing for ${String(values[i])}${suffix}`, what: `category ${i}` })),
+          joins: { between: "; ", last: "; and " },
+        },
+      ];
     }
   }
 }
