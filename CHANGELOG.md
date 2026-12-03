@@ -1,5 +1,12 @@
 # @gener8v/graph-generator
 
+## 0.1.2
+
+### Fixed
+
+- **Fixed:** a pictograph's text alternative names the pictures and the total, so a picture count can no longer be heard as the value. "Each star stands for 2 stars. “Team A”: 6 stars" now reads "Each star picture stands for 2 stars. “Team A”: 3 star pictures, standing for 6 stars", and a half picture reads "2 and a half apple pictures, standing for 5 apples". Halves, thirds and quarters are said in words; any other part of a picture is "part of another". Entries are separated by semicolons. The drawing does not change.
+- **Fixed:** on an x,y graph whose axes cross inside the drawing (two or four quadrants), the axis labels are drawn at each axis's positive end: "x" just past the right end of the x-axis and "y" just above the top of the y-axis. An x label too long to fit whole there goes below the drawing instead, ending under the x-axis's right end, with every word it had before. Before, the x label sat centered below the drawing and the y label on its left edge, where each looked like it named the other axis. A first-quadrant graph, whose axes run along the edges, is drawn as before. A tick spacing given in the description never changes; for a labelled graph whose axes cross, the default tick spacing can change because the plot's width changes, and the text alternative states the spacing drawn.
+
 ## 0.1.1
 
 ### Fixed
