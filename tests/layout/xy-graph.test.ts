@@ -3,6 +3,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { describe as describeGraph, validate } from "../../src/core/index";
 import { CALLER_TEXT_LIMIT } from "../../src/core/definitions/shared";
+import { cleanText } from "../../src/core/format";
 import {
   PLANE_AXIS_LABEL_LINES,
   PLANE_LINE_HEIGHT,
@@ -22,7 +23,7 @@ import { MARKER_REACH } from "../../src/layout/kit/markers";
 import { linearScale } from "../../src/layout/kit/scale";
 import { textWidth } from "../../src/layout/kit/text";
 import { LINE_HEIGHT, SCENE_MARGIN, titleBlock } from "../../src/layout/kit/title";
-import { AXIS_LABEL_MAX_LINES } from "../../src/layout/kit/value-scale";
+import { AXIS_LABEL_MAX_LINES, axisLabelLines } from "../../src/layout/kit/value-scale";
 import { SCENE_WIDTH, type Scene, type SceneNode } from "../../src/layout/scene";
 import { LABEL_MAX_LINES, MAX_PLOT_HEIGHT, MIN_PLOT_WIDTH, X_END_LABEL_LENGTH, planeAxes, xyGraphLayout } from "../../src/layout/xy-graph";
 import { oneClusterTexts, wordsOf } from "../fixtures/plain-text";
@@ -57,6 +58,15 @@ const texts = (scene: Scene) => scene.nodes.filter((node): node is Text => node.
 /** The tick labels drawn, leaving out the blank one an axis writes at its 0 when the origin is labeled by the other. */
 const tickTexts = (scene: Scene) => texts(scene).filter((node) => num(node, "font-size") === defaultStyle.fontSizes.tickLabel && node.text !== "");
 const labelTexts = (scene: Scene) => texts(scene).filter((node) => num(node, "font-size") === defaultStyle.fontSizes.label && attr(node, "transform") === undefined);
+/** The words of a label's lines, a word cut with "…" included as drawn. */
+const words = (lines: readonly string[]) => lines.join(" ").split(/\s+/).filter((word) => word !== "");
+/** The words a label's lines keep whole: a last word cut with "…" left out. */
+const keptWords = (lines: readonly string[]) => {
+  const all = words(lines);
+  return all.at(-1)?.endsWith("…") === true ? all.slice(0, -1) : all;
+};
+/** The widest an x label below the plot was ever wrapped to before issue #14: the room across less a marker's reach at each end. */
+const WIDEST_ROOM_BEFORE = SCENE_WIDTH - 2 * SCENE_MARGIN - 2 * MARKER_REACH;
 
 /** The normalized description, which `planeLengths` and `planeRooms` read. */
 function normalizedOf(description: unknown): XyGraph {
@@ -317,7 +327,16 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
       yWhere: fc.constantFrom("through" as const, "positive" as const, "negative" as const),
       xStep: fc.integer({ min: 0, max: 20 }),
       yStep: fc.integer({ min: 0, max: 20 }),
-      xAxisLabel: fc.constantFrom(undefined, undefined, "x", "Time (hours)", "Distance from home, in metres along the road"),
+      xAxisLabel: fc.constantFrom(
+        undefined,
+        undefined,
+        "x",
+        "Time (hours)",
+        "Number of students",
+        "Temperature in degrees",
+        "Distance from home, in metres along the road",
+        wordsOf(CALLER_TEXT_LIMIT),
+      ),
       yAxisLabel: fc.constantFrom(undefined, "Distance", "Distance from home, in metres along the road"),
       hideX: fc.constantFrom(false, false, false, false, true),
       hideY: fc.constantFrom(false, false, false, false, true),
@@ -433,20 +452,34 @@ describe("a default tick spacing the drawn axis has room for (NLC-REQ-005, NLC-R
         const all = texts(scene).filter((node) => num(node, "font-size") === label);
         // No label is drawn upward where the axes cross inside.
         expect(all.filter((node) => attr(node, "transform") !== undefined), where).toEqual([]);
+        // The x label past the x-axis's end, or below the plot when too long for it; the y label above the plot.
         const xLines = all.filter((node) => boundsOf(node).x0 > plot.right).map(boundsOf);
+        const xBelow = all.filter((node) => boundsOf(node).x0 <= plot.right && boundsOf(node).y0 > plot.bottom).map(boundsOf);
         const yLines = all.filter((node) => boundsOf(node).x0 <= plot.right && boundsOf(node).y1 < plot.top).map(boundsOf);
-        // Every label line is one or the other, never both, and there are as many as the description asks for.
-        expect(xLines.length + yLines.length, where).toBe(all.length);
-        expect(xLines.length > 0, where).toBe(description.xAxisLabel !== undefined);
+        // Every label line is one of them, and there are as many as the description asks for.
+        expect(xLines.length + xBelow.length + yLines.length, where).toBe(all.length);
+        expect(xLines.length > 0 || xBelow.length > 0, where).toBe(description.xAxisLabel !== undefined);
+        expect(xLines.length > 0 && xBelow.length > 0, where).toBe(false);
         expect(yLines.length > 0, where).toBe(description.yAxisLabel !== undefined);
-        for (const line of [...xLines, ...yLines]) {
+        if (description.xAxisLabel !== undefined) {
+          const drawn = (xLines.length > 0 ? xLines : xBelow).map((b) => (b.node as Text).text);
+          // At the end only when whole: every word, none cut and none split.
+          if (xLines.length > 0) expect(words(drawn), where).toEqual(words([cleanText(description.xAxisLabel)]));
+          // Never fewer words than the widest room it ever had below the plot before (issue #14 review).
+          expect(keptWords(drawn).slice(0, keptWords(axisLabelLines(description.xAxisLabel, WIDEST_ROOM_BEFORE)).length), where).toEqual(
+            keptWords(axisLabelLines(description.xAxisLabel, WIDEST_ROOM_BEFORE)),
+          );
+          // Below, each line ends under the x-axis's right end, or starts at the margin when that is too far left.
+          for (const line of xBelow) expect(Math.abs(line.x1 - plot.right) < 0.5 || Math.abs(line.x0 - SCENE_MARGIN) < 0.5, `${nameOf(line)}: ${where}`).toBe(true);
+        }
+        for (const line of [...xLines, ...xBelow, ...yLines]) {
           expect(line.x0, where).toBeGreaterThanOrEqual(0);
           expect(line.x1, where).toBeLessThanOrEqual(SCENE_WIDTH);
           expect(line.y0, where).toBeGreaterThanOrEqual(0);
           expect(line.y1, where).toBeLessThanOrEqual(scene.height);
           for (const tick of tickTexts(scene)) expect(overlap(line, boundsOf(tick)), `${nameOf(line)} on ${nameOf(boundsOf(tick))}: ${where}`).toBe(false);
         }
-        for (const a of xLines) for (const b of yLines) expect(overlap(a, b), where).toBe(false);
+        for (const a of [...xLines, ...xBelow]) for (const b of yLines) expect(overlap(a, b), where).toBe(false);
         // "x" is level with the x-axis; "y" is centered on the y-axis, unless held inside the drawing.
         if (xLines.length > 0) expect(Math.abs((Math.min(...xLines.map((b) => b.y0)) + Math.max(...xLines.map((b) => b.y1))) / 2 - plot.xAxisY), where).toBeLessThan(1);
         // The y label's lines share one center, held inside the drawing by its widest line.
@@ -773,8 +806,7 @@ describe("axis labels, title and text alternative (NLC-REQ-031, NLC-REQ-012, GSV
     const scene = sceneOf(example);
     const block = titleBlock("A walk across town");
     expect(scene.nodes.slice(0, block.nodes.length)).toEqual(block.nodes);
-    // "Blocks east" wraps to the 64 units past the x-axis's end.
-    expectAtEnds(scene, [-5, 5], [-5, 5], ["Blocks", "east"], "Blocks north");
+    expectAtEnds(scene, [-5, 5], [-5, 5], "Blocks east", "Blocks north");
   });
 
   it("puts the labels at the axes' positive ends on the issue's four-quadrant grid, clear of every tick label (issue #14)", () => {
@@ -794,6 +826,33 @@ describe("axis labels, title and text alternative (NLC-REQ-031, NLC-REQ-012, GSV
     expectAtEnds(right, [-10, -2], [-5, 5], "x", "y");
     const x = boundsOf(texts(right).find((node) => node.text === "x")!);
     for (const tick of tickTexts(right)) expect(overlap(x, boundsOf(tick)), nameOf(boundsOf(tick))).toBe(false);
+  });
+
+  it.each(["Number of students", "Distance walked (km)", "Temperature in degrees"])(
+    "draws the ordinary x label %j whole at the x-axis's end of a four-quadrant grid: no word cut or split (issue #14 review)",
+    (label) => {
+      const scene = sceneOf(graph([-5, 5], [-5, 5], { xAxisLabel: label, yAxisLabel: "y" }));
+      const plot = plotOf(scene, [-5, 5], [-5, 5]);
+      const lines = labelTexts(scene).filter((node) => boundsOf(node).x0 > plot.right);
+      expect(lines.length).toBeGreaterThanOrEqual(1);
+      expect(lines.length).toBeLessThanOrEqual(AXIS_LABEL_MAX_LINES);
+      const drawn = lines.map((node) => node.text);
+      expect(drawn.join(" ")).not.toContain("…");
+      expect(words(drawn)).toEqual(words([label]));
+      expectAtEnds(scene, [-5, 5], [-5, 5], drawn, "y");
+    },
+  );
+
+  it("draws an x label too long for the axis's end below the plot, ending under the x-axis's right end, with every word it kept before (issue #14 review)", () => {
+    const label = "Distance from home, in metres along the road";
+    const scene = sceneOf(graph([-5, 5], [-5, 5], { xAxisLabel: label, yAxisLabel: "y" }));
+    const plot = plotOf(scene, [-5, 5], [-5, 5]);
+    const lines = labelTexts(scene).filter((node) => boundsOf(node).y0 > plot.bottom);
+    expect(lines.map((node) => node.text)).toEqual([label]);
+    expect(Math.abs(boundsOf(lines[0]!).x1 - plot.right)).toBeLessThan(0.5);
+    expect(boundsOf(lines[0]!).y0).toBeGreaterThan(Math.max(...tickTexts(scene).map((node) => boundsOf(node).y1)));
+    // Nothing past the axis's end.
+    expect(labelTexts(scene).filter((node) => boundsOf(node).x0 > plot.right)).toEqual([]);
   });
 
   it("keeps the y-axis label upward on the left and the x-axis label below when both axes run along the edges (first quadrant)", () => {

@@ -13,6 +13,7 @@ On an x,y graph whose axes cross inside the drawing, the x-axis label was centre
 
 ## Outcome
 - When either axis runs through the inside of the plot (two or four quadrants), the x-axis label sits just past the x-axis's right end and the y-axis label just above the y-axis's top end
+- An x-axis label that does not fit whole at the axis's end goes below the plot, ending under the x-axis's right end; moving a label never cuts a word it kept before
 - A first-quadrant graph, whose axes run along the edges, keeps its labels beside and below the plot
 - A tick spacing given in the description never changes; a default spacing may change for a labelled graph whose axes cross, because the plot's width changes, and the text alternative states the spacing drawn
 
@@ -35,8 +36,10 @@ On an x,y graph whose axes cross inside the drawing, the x-axis label was centre
 ## Open Questions
 - [x] **OQ-001**: Move both labels for a two-quadrant graph too, or only for four quadrants? — Answered 2026-12-02 (Deep Coomer): both, whenever either axis runs through the inside; an x −5..5 / y 0..10 graph has the same defect
 - [x] **OQ-002**: May the default tick spacing change for labelled graphs whose axes cross? — Answered 2026-12-02 (Deep Coomer): yes, provided a given spacing never changes (pinned by a test) and the number of generated graphs whose spacing changes is reported for the release decision
+- [x] **OQ-003**: How does an ordinary x label ("Number of students", "Temperature in degrees") fit at the axis's end without being cut? — Answered 2026-12-03 (PR #19 review, Deep Coomer): it must never be cut or split mid-word by the move; the end wrap widens from 64 to 96 units, and a label that still does not fit whole goes below the plot, ending under the x-axis's right end
 
 ## Change Log
 - 2026-12-02 — opened; NLC-REQ-031 amended (where the axis labels go; a given tick spacing never changes)
 - 2026-12-02 — TICKET-001 delivered outside the pipeline
+- 2026-12-03 — PR #19 review: x labels cut at 64 units; end wrap widened to 96 with a below-the-plot fallback; NLC-REQ-031 amended again
 - 2026-12-03 — Thomas Eaves agreed to delivery outside the pipeline with this record; reviews not yet run

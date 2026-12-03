@@ -1,6 +1,7 @@
 import type { NumberLine } from "../../src/core/definitions/number-line";
 import { type XyGraph, planeRooms } from "../../src/core/definitions/xy-graph";
 import { type XyzGraph, xyzRooms } from "../../src/core/definitions/xyz-graph";
+import { cleanText } from "../../src/core/format";
 import { defaultStyle } from "../../src/core/style";
 import { niceTicks } from "../../src/core/value-scale";
 import { isometric } from "../../src/layout/kit/isometric";
@@ -58,7 +59,8 @@ export function numberLineReference(description: NumberLine): { left: number; ri
  * The axes cross at 0, or at the range's end nearest it. Where either range runs from below 0 to
  * above it, the axes cross inside the plot and the labels move to the axes' ends (issue #14): the
  * y-axis label takes no room on the left but a gap and its depth above whatever tops the y-axis,
- * and the x-axis label, wrapped to 64, takes a gap and its widest line from the room on the right.
+ * and the x-axis label, wrapped to 96, takes a gap and its widest line from the room on the right,
+ * if every word of it fits there uncut; a longer one goes below the plot and takes no room beside it.
  */
 export function xyReference(description: XyGraph) {
   const { xAxis, yAxis } = description;
@@ -68,7 +70,9 @@ export function xyReference(description: XyGraph) {
   const showY = yAxis.showTickLabels !== false;
   const yLabel = axisLabelLines(description.yAxisLabel, 160);
   const crossInside = (xAxis.min < 0 && xAxis.max > 0) || (yAxis.min < 0 && yAxis.max > 0);
-  const xEndLabel = crossInside ? axisLabelLines(description.xAxisLabel, 64) : [];
+  const words = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+  const wrapped = crossInside ? axisLabelLines(description.xAxisLabel, 96) : [];
+  const xEndLabel = wrapped.length > 0 && words(wrapped.join(" ")) === words(cleanText(description.xAxisLabel ?? "")) ? wrapped : [];
   const yLabelRoom = !crossInside && yLabel.length > 0 ? axisLabelDepth(yLabel) + GAP : 0;
   const xEndRoom = xEndLabel.length > 0 ? GAP + xEndLabel.reduce((most, text) => Math.max(most, textWidth(text, defaultStyle.fontSizes.label)), 0) : 0;
   const yTickRoom = HALF_TICK + (showY ? GAP + widest(yTicks.ticks.map((tick) => tickLabel(tick, yTicks.spacing))) : 0);

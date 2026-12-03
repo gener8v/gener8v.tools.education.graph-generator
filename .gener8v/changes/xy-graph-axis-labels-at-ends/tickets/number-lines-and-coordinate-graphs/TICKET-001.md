@@ -27,9 +27,11 @@
 - [ ] `planeLengths` stays a lower bound on the plot drawn, and `xyReference` matches the drawing within 0.5
 - [ ] Each new test fails with the fix broken (mutation check)
 - [ ] The number of the suite's generated graphs whose default spacing changes is measured against `main` and reported
+- [ ] *(added after the PR #19 review, 2026-12-03)* "Number of students", "Distance walked (km)" and "Temperature in degrees" on a four-quadrant grid are drawn whole: every word, no "…", no word split
+- [ ] *(added after the PR #19 review, 2026-12-03)* A property: an x label never keeps fewer whole words than at the widest room it had below the plot before; one at the axis's end is always whole
 
 **Output:**
-- `src/layout/xy-graph.ts` — `axisLabelsOf`, `drawEndAxisLabels`; `plotRoom` room for the labels at the ends
+- `src/layout/xy-graph.ts` — `axisLabelsOf`, `drawEndAxisLabels`, `drawBelowEndAxisLabel`; `plotRoom` room for the labels at the ends
 - `src/core/definitions/xy-graph.ts` — `PLANE_X_END_LABEL_LENGTH`; `planeLengths` mirrors the new room
 - `tests/layout/xy-graph.test.ts`, `tests/fixtures/nlc-reference.ts`
 - `.changeset/xy-graph-axis-labels-at-ends.md` — patch, `Fixed:`
