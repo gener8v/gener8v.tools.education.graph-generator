@@ -142,14 +142,27 @@ Every mutant was reverted before the full runs above.
 
 ## Notes
 
-- **Default spacing changes** (5,000 seeded samples per generator, this branch against a clean `main` worktree):
+- **Default spacing changes** (5,000 seeded samples per generator, this branch against a clean `main` worktree; after the PR #19 review amendment):
 
   | Generator | Labelled graphs whose axes cross | Stated default spacing changed | Changed outside labelled crossing graphs |
   |---|---|---|---|
-  | `planes` in `tests/layout/xy-graph.test.ts` (y label only) | 1,876 | 220 (4.4%) | 0 |
-  | `xyGraphArb` in `tests/fixtures/nlc-generators.ts` | 2,679 | 117 (2.3%) | 0 |
+  | `planes` in `tests/layout/xy-graph.test.ts` as delivered (y label only) | 1,876 | 220 (4.4%), all finer | 0 |
+  | `xyGraphArb` in `tests/fixtures/nlc-generators.ts` | 2,679 | 232 (4.6%): 217 coarser, 15 finer | 0 |
 
-  The issue's grid and `examples/xy-graph.json` keep "every 1". In a wider sample that also drew x labels, most changes were coarser (276 coarser, 55 finer of 331), from DEL-003.
-- `examples/xy-graph.json` is a four-quadrant grid, so its drawing changes: "Blocks east" wraps to two lines past the x-axis's end, "Blocks north" sits above the y-axis.
+  At delivery, with a 64-unit end wrap, `xyGraphArb` changed 117 (2.3%). The issue's grid and `examples/xy-graph.json` keep "every 1". In a wider sample that also drew x labels, 528 of 5,000 changed (473 coarser, 55 finer), against 331 at delivery, from DEL-003: any x label at the ends is reserved the whole 96 units.
+- `examples/xy-graph.json` is a four-quadrant grid, so its drawing changes: "Blocks east" sits on one line past the x-axis's end, "Blocks north" above the y-axis.
 - The x,y,z graph is not changed.
 - The code, quality and security reviews have not been run, so the ticket is not done (CONVENTIONS §6); the pipeline can run them. The pull request is reviewed on GitHub meanwhile.
+
+## Post-Review Amendments
+
+- PR #19 review (Deep Coomer, 2026-12-03), regression: at 64 units ordinary x labels on a crossing grid were cut ("Number / of…", "Distance / walked…") or split mid-word ("Tempera / ture in…"), where before they drew whole below the plot. Fixed:
+  - `X_END_LABEL_LENGTH` and `PLANE_X_END_LABEL_LENGTH` widen from 64 to 96, so those labels fit whole in two lines at the end.
+  - `axisLabelsOf` puts an x label at the end only when it holds the whole text there (`holdsWhole`: every word, none cut with "…", none split). Otherwise the label goes below the plot, wrapped to the drawing's width (368), wider than any room it had below before (at most 368 less a marker's reach each side), so it never keeps fewer words; `drawBelowEndAxisLabel` ends each line under the x-axis's right end, held inside the margin, rather than centred, which is what #14 fixed. A below label takes no room beside the plot; `planeLengths` still reserves the 96 units for any x label at the ends, so it stays a lower bound.
+  - The fallback starts under the origin's "0" when `originLabel` writes it below-left of the origin (x tick labels hidden): found by the new property. `main`'s centred label below could meet the same "0".
+  - `xyReference` places an x label at the end only when its words survive the 96-unit wrap.
+  - Tests: the three labels drawn whole at the end of a four-quadrant grid; a long label below, ending under the x-axis's right end; the label property now covers the fallback, asserts a label at the end is whole, and that an x label keeps at least the whole words it kept at the widest room before; the generated planes draw "Number of students", "Temperature in degrees" and a label at the 200-character limit; the example's "Blocks east" fits on one line.
+  - Files: `src/layout/xy-graph.ts`, `src/core/definitions/xy-graph.ts`, `tests/fixtures/nlc-reference.ts`, `tests/layout/xy-graph.test.ts`, `.gener8v/specifications/number-lines-and-coordinate-graphs.md` (NLC-REQ-031: the fallback), `.changeset/xy-graph-axis-labels-at-ends.md`.
+  - Re-verification: `pnpm lint` 0, `pnpm typecheck` 0, `pnpm test` 0 (94 files, 2611 passed), `pnpm check:changesets` 0; `tests/layout/xy-graph.test.ts` and `tests/layout/nlc-accuracy.property.test.ts` five times with fresh seeds, 56 passed each. The label property's first run failed on x −0.1..0.9 / y 0..1 with x tick labels hidden and a long x label: the fallback overlapped the origin's "0"; fixed as above.
+  - Mutation check (each reverted): N1, no fit check, every x label at the end: 3 failed (the label property, the long-label fallback test, the accuracy property). N2, end wrap back to 64: 5 failed (the three ordinary labels, the example, the accuracy property). N3, fallback wrapped to the end width: 2 failed (the label property, the fallback test). N4, fallback centred under the plot: 3 failed (the label property, the fallback test, the scene-bounds property). N5, fallback not moved under the origin's "0": 1 failed (the label property).
+  - Spacing numbers re-measured: see Notes.

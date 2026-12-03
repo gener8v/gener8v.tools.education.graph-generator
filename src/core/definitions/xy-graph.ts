@@ -96,8 +96,12 @@ export const PLANE_AXIS_LABEL_LINES = 2;
 export const PLANE_LINE_HEIGHT = 1.2;
 /** How far a marker reaches from its point: `MARKER_REACH`. */
 export const PLANE_MARKER_REACH = (defaultStyle.markerSize / 2) * 1.5;
-/** The length an x-axis label wraps to past the x-axis's right end, where the axes cross inside the plot: `X_END_LABEL_LENGTH`. */
-export const PLANE_X_END_LABEL_LENGTH = 64;
+/**
+ * The length an x-axis label wraps to past the x-axis's right end, where the axes cross inside the
+ * plot: `X_END_LABEL_LENGTH`. Reserved for any x label there, though one too long to fit whole goes
+ * below the plot instead and takes none of it, so `planeLengths` stays a lower bound.
+ */
+export const PLANE_X_END_LABEL_LENGTH = 96;
 
 /**
  * A lower bound on the plot's width (`x`) and height (`y`) as the layout draws it (NLC-REQ-032),
