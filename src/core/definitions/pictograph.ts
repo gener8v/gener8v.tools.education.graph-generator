@@ -184,7 +184,7 @@ function definePictograph(): GraphTypeDefinition<Pictograph> {
     ],
     /**
      * "A pictograph titled “Pets”. Each apple picture stands for 2 students. “Cats”: 3 and a half
-     * apple pictures, standing for 7 students, and “Dogs”: 2 apple pictures, standing for 4
+     * apple pictures, standing for 7 students; and “Dogs”: 2 apple pictures, standing for 4
      * students." The type, the title, the image, its unit value and label, and every category with
      * the pictures it draws and the value they stand for; caller text is quoted (DGP-REQ-004).
      * "apple picture" names the picture and the label names the thing counted, so a picture count
