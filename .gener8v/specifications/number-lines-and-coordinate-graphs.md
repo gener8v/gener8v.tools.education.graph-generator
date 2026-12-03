@@ -259,7 +259,7 @@ Defines the axis-based graph types: number lines, two-dimensional (x, y) coordin
 | NLC-REQ-028 | `src/core/definitions/xy-graph.ts`:defineXyGraph (`points`); `src/layout/xy-graph.ts`:xyGraphLayout |
 | NLC-REQ-029 | `src/core/definitions/xy-graph.ts`:defineXyGraph (`segments`); `src/layout/xy-graph.ts`:xyGraphLayout |
 | NLC-REQ-030 | `src/core/definitions/xy-graph.ts`:defineXyGraph (the shared `label` and `color` nested per segment); `src/layout/xy-graph.ts`:xyGraphLayout |
-| NLC-REQ-031 | `src/core/definitions/xy-graph.ts`:xyGraph.describe; `src/layout/xy-graph.ts`:xyGraphLayout (the shared `xAxisLabel`, `yAxisLabel`) |
+| NLC-REQ-031 | `src/core/definitions/xy-graph.ts`:xyGraph.describe; `src/layout/xy-graph.ts`:xyGraphLayout (the shared `xAxisLabel`, `yAxisLabel`), axisLabelsOf, drawEndAxisLabels, plotRoom |
 | NLC-REQ-032 | `src/core/definitions/xy-graph.ts`:planeShape, xyGraph.describe; `src/layout/xy-graph.ts`:planeAxes |
 | NLC-REQ-033 | `src/core/definitions/xy-graph.ts`:segmentsHaveLength |
 | NLC-REQ-005 | `src/core/value-scale.ts`:fittedAxisSpacing, axisSpacing, drawableTicks, niceTicks (length-aware default); `src/core/definitions/xy-graph.ts`:planeLengths, planeRooms (graph-library NLC TICKET-009) |
