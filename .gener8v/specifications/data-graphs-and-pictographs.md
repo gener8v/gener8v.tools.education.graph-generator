@@ -161,7 +161,7 @@ Defines the three graph types that present data sets rather than geometry: line 
 | DGP-REQ-034 | `src/images/types.ts`:ALLOWED_IMAGE_LICENSES, ImageAsset; `src/images/manifest.ts`:imageAssets, imageManifest; `scripts/check-image-licenses.ts`:checkImageLicenses |
 | DGP-REQ-035 | `src/images/index.ts`:getImageNames, imageDescriptions (the names and descriptions); `src/core/definitions/pictograph.ts`:unitImage (published from them in the schema, the tool schema and the vocabulary) |
 | DGP-NFR-005 | `src/images/manifest.ts`:imageManifest; `scripts/check-image-licenses.ts`:checkImageLicenses |
-| DGP-REQ-004 | `src/core/definitions/pictograph.ts`:pictograph, describe (pictograph); `src/core/definitions/line-graph.ts`:lineGraph, describe (line graph); `src/core/definitions/bar-graph.ts`:barGraph, describe (bar graph) |
+| DGP-REQ-004 | `src/core/definitions/pictograph.ts`:pictograph, describe, statePictures (pictograph); `src/core/definitions/line-graph.ts`:lineGraph, describe (line graph); `src/core/definitions/bar-graph.ts`:barGraph, describe (bar graph) |
 | DGP-REQ-023 | `src/core/definitions/pictograph.ts`:pictograph; `src/layout/pictograph.ts`:pictographLayout; `src/react/graphs/PictographGraph.tsx`:Pictograph |
 | DGP-REQ-024 | `src/core/definitions/pictograph.ts`:pictograph, unitImage |
 | DGP-REQ-025 | `src/core/definitions/pictograph.ts`:pictograph |
